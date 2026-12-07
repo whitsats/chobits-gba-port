@@ -44,24 +44,43 @@ adb push chobits_assets.pck /sdcard/Android/data/com.chobits.chii/files/
 
 PCK 体积过大（658 MB）且属于 ROM 派生素材，不进 release 附件；按 [port/README 的「Android 导出」](port/README.md#android-导出apk-与贴图分离) 用自己的素材重建。
 
+## 干净 clone 起步
+
+```bash
+git clone https://github.com/whitsats/chobits-gba-port.git
+cd chobits-gba-port
+
+export APPDATA="$PWD/.tmp/app_check"     # 每个探针用独立空 APPDATA，避免读到日常存档
+mkdir -p "$APPDATA"
+Godot=/path/to/Godot_v4.7.2-stable_win64_console.exe   # 换成你自己的 Godot 4.7.2
+
+# 第一次必须先导入，生成 .godot/global_script_class_cache.cfg；
+# 跳过这步，GameState 等 autoload 会因 class_name 未注册而在解析阶段失败。
+"$Godot" --headless --path port --import
+```
+
+仓库不含 ROM 直采的贴图与音频，导入后上述结局相关探针仍可完整运行：资产缺失只写日志，不影响判定逻辑。
+需要真实画面的套件（截图基线、`scene_checks` 的资产计数）要按 [port/README](port/README.md) 自建 `port/assets`、`port/audio`。
+
 ## 快速检验（无头）
 
 ```bash
-export APPDATA=$PWD/.tmp/app_check   # 每个探针用独立空 APPDATA，避免读到日常存档
-Godot=local/dl/Godot_v4.7.2-stable_win64_console.exe   # 或用你自己的 Godot 4.7.2
+# 十路线：一次跑完 10 个结局，并核对画廊 10/10 与边界 32/32
+"$Godot" --headless --fixed-fps 60 --path port res://verify/device_routes.tscn -- --all-cases
 
-$Godot --headless --path port res://tests/scene_checks.tscn          # 18,516
-$Godot --headless --fixed-fps 60 --path port res://tests/event_rules_checks.tscn   # 106
-$Godot --headless --path port res://tests/minigame_checks.tscn       # 175
-$Godot --headless --fixed-fps 60 --path port res://tests/ending_gallery_checks.tscn # 74
-$Godot --headless --fixed-fps 60 --path port res://verify/device_routes.tscn -- --all-cases   # 十路线 + 边界 32
+# 十条独立路线，每条用自己的存档目录断言各自的结局
+GODOT="$Godot" bash tools/qa/run_ending_routes.sh
+
+# 静态可达性枚举（读 port/data/event_vm.json，不需要 ROM）
+py -3 -B tools/port/ending_reachability.py
 
 py -3 -m unittest discover -s tools/port/tests -v
 py -3 -B tools/port/build_scenes.py --check
-py -3 -B tools/port/audit_ending_thresholds.py
-py -3 -B tools/port/ending_reachability.py
-bash tools/qa/run_ending_routes.sh
 ```
+
+`tools/port/audit_ending_thresholds.py` 会把 `port/data/event_vm.json` 的结局叶子与 ROM 里的 Thumb 比较处理器对照，
+需要在仓库根放一份日版 ROM（`0623_-_Chobits_-_Atashi_Dake_no_Hito_JP__64Mb.gba`，SHA-256 `443cd8ec…4591f`）；
+ROM 不在时脚本直接报 `ROM not found` 退出，不降级成「只跑静态部分」。
 
 ## 仓库结构
 
@@ -71,7 +90,7 @@ port/          Godot 4.7.2 工程（触控外壳、VN、日程、小游戏、鉴
   verify/      十路线、边界与真机跑测入口，截图工具
   tests/       断言套件
 tools/port/    ROM 解码、场景编译、贴图合包、APK/PCK 校验、结局审计
-tools/qa/     结局路线与证据脚本
+tools/qa/     结局路线脚本（run_ending_routes.sh）与实机取证辅助
 docs/         交接、结局阈值、验收报告
 site/         GitHub Pages 图文页
 ```
