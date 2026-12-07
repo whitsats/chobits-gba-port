@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="GBA《人形电脑天使心》（ちょびっツ ～アタシだけのヒト～）Godot 4 移植工程：剧本 VM 解码、日程养成、十结局阈值、小游戏复刻与安卓触控外壳。">
+<title>人形电脑天使心｜GBA → Godot 4 安卓移植</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #faf9f5;
+  --card: #fffefb;
+  --ink: #272522;
+  --muted: #5f5a52;
+  --line: #ded7cc;
+  --accent: #2f6b5e;
+  --accent-dark: #1f4a41;
+  --plum: #9c3f56;
+  --wash: #eaf1ee;
+  --serif: "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.85 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent-dark); text-underline-offset: .22em; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+img { display: block; max-width: 100%; height: auto; }
+h1, h2, h3, p, figure, dl, dd, table { margin: 0; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.35; }
+.wrap { width: min(100% - 48px, 1080px); margin-inline: auto; }
+.skip { position: absolute; left: 1rem; top: -5rem; padding: .5rem 1rem; background: var(--paper); }
+.skip:focus { top: 1rem; }
+
+.mast {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px 32px; padding: 26px 0 14px; border-bottom: 2px solid var(--ink);
+}
+.brand { font: 24px/1.2 var(--serif); color: var(--ink); text-decoration: none; letter-spacing: .02em; }
+.brand small { display: block; font: 12px/1.6 var(--sans); color: var(--muted); letter-spacing: .18em; }
+nav { display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: .9rem; }
+nav a { color: var(--ink); text-decoration: none; }
+nav a:hover { color: var(--accent-dark); text-decoration: underline; }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 430px); gap: 30px clamp(32px, 6vw, 72px); align-items: start; padding: 54px 0 46px; }
+.eyebrow { font-size: .78rem; letter-spacing: .22em; color: var(--accent-dark); text-transform: uppercase; margin-bottom: 18px; }
+h1 { font-size: clamp(2.6rem, 6.8vw, 4.3rem); line-height: 1.03; letter-spacing: -.03em; color: var(--ink); }
+h1 .jp { display: block; margin-top: 14px; font-size: clamp(1.05rem, 2.2vw, 1.3rem); letter-spacing: .12em; color: var(--muted); font-weight: 400; }
+.lead { max-width: 36em; margin-top: 22px; font-size: 1.05rem; }
+.lead b { color: var(--accent-dark); font-weight: 600; }
+.links { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 28px; }
+.button {
+  display: inline-block; padding: .55em 1.15em; background: var(--accent); color: #fff;
+  text-decoration: none; font-size: .95rem; border: 1px solid var(--accent);
+}
+.button:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+.button.ghost { background: transparent; color: var(--accent-dark); }
+.button.ghost:hover { background: var(--wash); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 24px; color: var(--muted); font-size: .82rem; }
+.meta span::before { content: "·"; margin-right: 8px; color: var(--line); }
+.meta span:first-child::before { content: ""; margin: 0; }
+
+.screen { background: var(--card); padding: 10px; border: 1px solid var(--line); box-shadow: 0 18px 40px -30px rgba(39,37,34,.55); }
+.screen img { width: 100%; border: 1px solid #272522; }
+figure figcaption { margin-top: 8px; color: var(--muted); font-size: .8rem; }
+
+.section { padding: 44px 0 46px; border-bottom: 1px solid var(--line); }
+.kicker { display: flex; align-items: baseline; gap: 14px; margin-bottom: 26px; }
+.kicker .no { font: 13px/1 var(--mono); color: var(--accent-dark); letter-spacing: .1em; padding-top: 4px; }
+.kicker h2 { font-size: clamp(1.45rem, 3vw, 1.85rem); }
+.kicker p { margin-left: auto; color: var(--muted); font-size: .86rem; text-align: right; }
+
+.about { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, .85fr); gap: 28px 48px; align-items: start; }
+.about h3 { font-size: 1.15rem; margin-bottom: .55em; }
+.about p + p { margin-top: .85em; }
+.facts-card { background: var(--card); border: 1px solid var(--line); padding: 20px 22px; }
+.facts-card h3 { font-size: .8rem; letter-spacing: .12em; color: var(--muted); font-family: var(--sans); margin-bottom: 12px; }
+.facts-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; font-size: .86rem; }
+.facts-card dt { color: var(--muted); white-space: nowrap; }
+.facts-card dd { margin: 0; }
+
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.gallery .screen { padding: 8px; }
+.gallery figcaption b { display: block; color: var(--ink); font-weight: 600; font-size: .86rem; }
+
+.tech { display: grid; gap: 0; }
+.entry { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 24px 40px; padding: 26px 0; border-top: 1px solid var(--line); }
+.entry:first-child { border-top: 0; padding-top: 4px; }
+.entry h3 { font-size: 1.08rem; }
+.entry h3 span { display: block; font: 12px/1.8 var(--mono); color: var(--accent-dark); letter-spacing: .1em; margin-bottom: 4px; }
+.entry p + p { margin-top: .7em; }
+.entry ul { margin: .5em 0 0; padding-left: 1.2em; }
+.entry li { margin: .2em 0; }
+.entry .facts { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 12px; }
+.entry .facts span { font-size: .76rem; border: 1px solid var(--line); background: var(--card); padding: .15em .55em; color: var(--muted); }
+.note { border-left: 3px solid var(--accent); padding: 2px 0 2px 16px; color: var(--muted); font-size: .9rem; margin-top: 16px; }
+
+table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; font-size: .8rem; letter-spacing: .06em; color: var(--muted); }
+td code, p code, li code { font: .86em/1.5 var(--mono); background: rgba(39,37,34,.06); padding: .12em .4em; word-break: break-all; }
+.table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); }
+.table-wrap th:first-child, .table-wrap td:first-child { white-space: nowrap; }
+
+.status { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 30px 44px; align-items: start; }
+.status h3 { font-size: 1.05rem; margin-bottom: 10px; }
+.status ul { margin: 0; padding-left: 1.2em; font-size: .92rem; }
+.status li { margin: .3em 0; }
+.big { font: 600 2.1rem/1.1 var(--serif); color: var(--accent-dark); }
+.status .score { background: var(--card); border: 1px solid var(--line); padding: 20px 22px; }
+.status .score dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: .88rem; margin-top: 8px; }
+.status .score dt { color: var(--muted); }
+.status .score dd { margin: 0; text-align: right; }
+
+.download { background: var(--wash); border: 1px solid var(--line); padding: 26px 28px; }
+.download h3 { font-size: 1.1rem; margin-bottom: 8px; }
+.download p + p { margin-top: .7em; }
+.download .note { border-left-color: var(--accent-dark); }
+
+.log { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 22px; font-size: .9rem; }
+.log dt { font: 12px/1.9 var(--mono); color: var(--accent-dark); }
+.log dd { margin: 0; color: var(--muted); }
+.log dd b { color: var(--ink); font-weight: 600; }
+
+.foot { padding: 34px 0 46px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 320px); gap: 20px 40px; font-size: .84rem; color: var(--muted); }
+.foot p + p { margin-top: .6em; }
+.foot .fine { font-size: .78rem; }
+.foot nav { justify-content: flex-end; align-content: start; }
+.foot nav a { font-size: .84rem; }
+
+@media (max-width: 900px) {
+  .hero, .status, .foot, .about { grid-template-columns: 1fr; }
+  .hero .cover { order: -1; max-width: 460px; }
+  .gallery { grid-template-columns: 1fr 1fr; }
+  .entry { grid-template-columns: 1fr; gap: 8px; }
+  .kicker p { display: none; }
+  .foot nav { justify-content: flex-start; }
+}
+@media (max-width: 600px) {
+  .gallery { grid-template-columns: 1fr; }
+  .wrap { width: min(100% - 32px, 1080px); }
+  .mast { flex-direction: column; gap: 10px; }
+  .download { padding: 20px; }
+  .log { grid-template-columns: 70px minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="wrap mast">
+  <a class="brand" href="./">人形电脑天使心<small>CHOBITS · GBA PORT</small></a>
+  <nav aria-label="页面导航">
+    <a href="#about">工程</a>
+    <a href="#shots">画面</a>
+    <a href="#tech">技术记录</a>
+    <a href="#status">验收</a>
+    <a href="#download">下载</a>
+    <a href="https://github.com/whitsats/chobits-gba-port">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+  <div class="wrap hero">
+    <div>
+      <p class="eyebrow">Game Boy Advance → Godot 4 · 安卓与桌面</p>
+      <h1>人形电脑天使心<span class="jp">ちょびっツ ～アタシだけのヒト～</span></h1>
+      <p class="lead">把 GBA 汉化版的剧本 VM、<b>14 天日程养成</b>、<b>10 个结局</b>、小游戏、CG 鉴赏与存档系统，
+        搬进一套 Godot 4.7.2 触控工程。桌面与安卓共用同一份场景树，安卓包名 <code>com.chobits.chii</code>。</p>
+      <div class="links">
+        <a class="button" href="https://github.com/whitsats/chobits-gba-port/releases/latest">下载 APK v1.0.0</a>
+        <a class="button ghost" href="https://github.com/whitsats/chobits-gba-port">源码仓库</a>
+        <a href="https://whitsats.github.io/chobits-gba-zh/">GBA 汉化本体</a>
+      </div>
+      <p class="meta">
+        <span>Godot 4.7.2</span>
+        <span>安卓 17 真机验收</span>
+        <span>十个结局 10/10</span>
+        <span>18,516 条场景断言</span>
+      </p>
+    </div>
+    <figure class="cover">
+      <div class="screen"><img src="images/vn.webp" alt="移植版序章对白画面"></div>
+      <figcaption>序章对白：竖排人名、打字机正文与触控推进，沿用汉化版 v0.9.6 译稿。</figcaption>
+    </figure>
+  </div>
+
+  <section class="section wrap" id="about">
+    <div class="kicker">
+      <span class="no">01</span>
+      <h2>这个工程做了什么</h2>
+      <p>不是重写剧情，是把原版数据搬过来跑</p>
+    </div>
+    <div class="about">
+      <div>
+        <h3>原版 VM 反汇编，而不是照攻略复述</h3>
+        <p>GBA 的剧本由一套自定义虚拟机执行。工程先反汇编解释器（<code>0x8003dc4</code>，opcode 表 <code>0x93690</code>，
+          符号表 <code>0x4d140</code>），再用同一份指令流生成 14 天的 <code>vm_dayNN(_flow)</code>、120 个 <code>vm_Event*</code>
+          场景与 10 个结局的判定条件。分支、旗标、属性比较都按原版指令求值，不靠人工抄写。</p>
+        <p>界面层是新的：竖屏触控外壳、安全区适配、逐级返回、暂停菜单、商店与换装、结局回顾，
+          以及从 ROM 图集重绘的 1,925 张贴图与 63 条音频。</p>
+        <h3 style="margin-top:1.4em">两件容易被糊过去的事</h3>
+        <p>其一是<b>属性成长</b>：原版 Day2 的早操是 <code>vm_Event300</code> 里的 <code>AddParam</code>，Day2–Day14 的
+          <code>vm_DailyTraining</code> 由移植层补齐，都写进了日志与断言；其二是 <code>flag_18</code>，出处是
+          <code>vm_Event017</code> R-function 节点 16 的原版 <code>SetEventFlag(18,1)</code>，不是猜的。</p>
+      </div>
+      <aside class="facts-card">
+        <h3>工程档案</h3>
+        <dl>
+          <dt>原作</dt><dd>ちょびっツ ～アタシだけのヒト～（2002）</dd>
+          <dt>Rom</dt><dd>AOCJ / CHOBITS-MMV1</dd>
+          <dt>引擎</dt><dd>Godot 4.7.2 · GDScript</dd>
+          <dt>包名</dt><dd>com.chobits.chii</dd>
+          <dt>体积</dt><dd>APK 118 MB + PCK 658 MB</dd>
+          <dt>内容</dt><dd>14 天 · 10 结局 · 145 张 CG · 7,036 条译文</dd>
+          <dt>存档</dt><dd>自动档 + 1–3 号手动档（version 2）</dd>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section wrap" id="shots">
+    <div class="kicker">
+      <span class="no">02</span>
+      <h2>画面</h2>
+      <p>PC 无头渲染与真机截图</p>
+    </div>
+    <div class="gallery">
+      <figure>
+        <div class="screen"><img src="images/map.webp" alt="主线行动地图"></div>
+        <figcaption><b>行动地图</b>9 个地点锚点取自 ROM 坐标表，图钉与标签都可点。</figcaption>
+      </figure>
+      <figure>
+        <div class="screen"><img src="images/minigame.webp" alt="小游戏画面"></div>
+        <figcaption><b>小游戏</b>周日程转轮与房间触碰交互按原版规则复刻。</figcaption>
+      </figure>
+      <figure>
+        <div class="screen"><img src="images/title.webp" alt="标题画面"></div>
+        <figcaption><b>标题</b>存在自动存档时显示章节与时段，并保留独立「新建记录」。</figcaption>
+      </figure>
+      <figure>
+        <div class="screen"><img src="images/archive.webp" alt="剧本档案鉴赏"></div>
+        <figcaption><b>鉴赏</b>剧本档案只读浏览 v0.9.6 全部译文，CG 按实际显示解锁。</figcaption>
+      </figure>
+      <figure>
+        <div class="screen"><img src="images/ending.webp" alt="结局画面"></div>
+        <figcaption><b>结局</b>10 个 <code>02_end</code> 槽位，条件是 VM 求值结果。</figcaption>
+      </figure>
+      <figure>
+        <div class="screen"><img src="images/vn.webp" alt="对白画面"></div>
+        <figcaption><b>对白</b>打字机推进、换行打断语音、点击继续。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section wrap" id="tech">
+    <div class="kicker">
+      <span class="no">03</span>
+      <h2>技术记录</h2>
+      <p>每一条都能在仓库里找到对应脚本与日志</p>
+    </div>
+    <div class="tech">
+      <article class="entry">
+        <h3><span>01 / DATA</span>场景是编译出来的</h3>
+        <div>
+          <p><code>build_scenes.py</code> 把反汇编指令流编译成 <code>scenes.json</code>，<code>--check</code> 只编译不落盘，
+            用 SHA-256 对比现有产物；<code>event_vm.json</code> 保留 10 个 END 块与 32 个 <code>AddChiParam</code> 调用点的
+            可执行事件体，全部标 <code>body_events_verified</code>，没有 <code>unknown</code>。</p>
+          <div class="facts"><span>scene_checks 18,516</span><span>problems=0</span><span>unknown_resources=0</span></div>
+        </div>
+      </article>
+      <article class="entry">
+        <h3><span>02 / ENDING</span>阈值是严格大于</h3>
+        <div>
+          <p>结局条件里的比较 opcode <code>0x27</code> 在原版是「大于」，反汇编里是 <code>cmp</code> 配 <code>ble</code> 跳过分支——
+            边界值不满足。早先按「大于等于」解码，导致部分路线互相顶替、看起来只有 6 个结局；
+            修正后 <code>0x24</code> <code>==</code>、<code>0x25</code> <code>!=</code>、<code>0x26</code> <code>&lt;</code> 也逐个对齐，
+            <code>0x28/0x29</code> 在原版是 stub。</p>
+          <div class="facts"><span>cmp/ble</span><span>严格 &gt;</span><span>边界 32/32</span></div>
+        </div>
+      </article>
+      <article class="entry">
+        <h3><span>03 / GROWTH</span>成长与 flag 有出处</h3>
+        <div>
+          <p>Day2 早操 <code>vm_Event300</code>：<code>AddParam(0,2)</code>（<code>0x0b31a</code>）加知能 2、<code>AddParam(0,1)</code>
+            （<code>0x0b43a</code>）加 1；Day2–Day14 的 <code>vm_DailyTraining</code> 三项各 +5 或休息。
+            <code>flag_18</code> 出自 <code>vm_Event017</code> R-function 节点 16 的 <code>SetEventFlag(18,1)</code>（<code>0x0f68a</code>）。</p>
+          <p>跑测时 <code>[route-growth]</code> 打印成长前后数值、<code>[route-flag]</code> 打印写入点，
+            断言 13 次育成、早操 +2、flag 写 1 次。唯一按名字推断的是 <code>AddOmezaEmotion</code> 的感情 +1，
+            标成 <code>inferred_from_name</code>，不与有数值依据的条目混为一谈。</p>
+          <div class="facts"><span>stat_added</span><span>flag_added</span><span>13 次育成</span></div>
+        </div>
+      </article>
+      <article class="entry">
+        <h3><span>04 / RUNTIME</span>渲染、音频与存档</h3>
+        <div>
+          <p>贴图按 <code>&lt;category&gt;/&lt;id&gt;.png</code> 先查 4× 重绘再回退原图，竖向长图按宽度铺满并可拖动；
+            音频 19 BGM / 24 SE / 20 VOICE，缺失只记录不塞占位音。开场 OP 按原版冷启动实录切成 135 个时间轴条目、
+            91.50 s，可点击跳过。</p>
+          <p>存档 version 2 给每个 VN 节点稳定 id，旧档按冻结映射迁移；主槽损坏时读 <code>.bak</code> 并留 <code>last_recovery</code>。</p>
+          <div class="facts"><span>1,925 张贴图</span><span>63 条音频</span><span>OP 91.50 s</span></div>
+        </div>
+      </article>
+      <article class="entry">
+        <h3><span>05 / DEVICE</span>真机跑十条路线</h3>
+        <div>
+          <p>单独导出一个 QA 包（<code>com.chobits.port.routeqa</code>），启动即自动跑十条路线并核对结局画廊，
+            逐案的 checks、成长、事件写入与 flag 计数与 PC 完全一致；验证完卸载，手机上只留正式包。
+            正式包另做了一次「新建记录 → 跳过 OP → 序章 300 节点 → Day1」的启动冒烟，错误扫描为空。</p>
+          <div class="facts"><span>cases=10 failures=0</span><span>gallery 10/10</span><span>boundary 32/32</span></div>
+        </div>
+      </article>
+    </div>
+    <p class="note">十条路线与边界用例的原始输出保存在仓库 <code>docs/</code> 与 <code>tools/qa/</code> 的脚本里，可用同一份数据重跑。</p>
+  </section>
+
+  <section class="section wrap" id="status">
+    <div class="kicker">
+      <span class="no">04</span>
+      <h2>验收状态</h2>
+      <p>PC 与真机同一套口径</p>
+    </div>
+    <div class="status">
+      <div>
+        <h3>已验证</h3>
+        <ul>
+          <li>十个结局全部可达：<code>ENDING_ROUTES_OK (10/10)</code>，画廊 10/10。</li>
+          <li>边界用例 32/32：阈值取严格大于后两侧都不误判。</li>
+          <li>21 个无头套件与 2 个端到端探针 rc=0，<code>scene_checks</code> 18,516 条断言全绿。</li>
+          <li>APK 329 个条目、0 张内嵌贴图、11 个运行时 JSON 与磁盘逐字节一致。</li>
+          <li>真机：逐案 checks / growth / event_writes / flag18 与 PC 相同。</li>
+        </ul>
+        <h3 style="margin-top:22px">未覆盖</h3>
+        <ul>
+          <li>建筑与地名的语义对应建议人工复核，自动化只证明坐标与触控布局。</li>
+          <li>CG 鉴赏的「原版收藏 ID」未解出，按实际显示解锁。</li>
+          <li>画面细节仍建议在自己的机器上过一遍。</li>
+        </ul>
+      </div>
+      <aside class="score">
+        <p class="big">10 / 10</p>
+        <p style="font-size:.86rem;color:var(--muted)">结局可达数（原版 10 个槽位）</p>
+        <dl>
+          <dt>结局路线</dt><dd>10 / 10</dd>
+          <dt>边界用例</dt><dd>32 / 32</dd>
+          <dt>场景断言</dt><dd>18,516</dd>
+          <dt>打包检查</dt><dd>23 项 0 失败</dd>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section wrap" id="download">
+    <div class="kicker">
+      <span class="no">05</span>
+      <h2>下载与安装</h2>
+      <p>APK 只有代码与音频，贴图单独挂载</p>
+    </div>
+    <div class="download">
+      <h3>安卓 APK v1.0.0</h3>
+      <p>到 <a href="https://github.com/whitsats/chobits-gba-port/releases/latest">Releases</a> 下载
+        <code>chobits-gba-port-v1.0.0.apk</code>（118 MB），安装后把贴图包放到应用私有外部目录：</p>
+      <div class="table-wrap" style="margin-top:14px">
+        <table>
+          <thead><tr><th>文件</th><th>大小</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>chobits-gba-port-v1.0.0.apk</code></td><td>118,101,271 B</td><td>Godot 工程 + JSON 清单 + 63 条音频，包名 <code>com.chobits.chii</code></td></tr>
+            <tr><td><code>chobits_assets.pck</code></td><td>658,439,972 B</td><td>1,925 张贴图，release 不附；按仓库文档自备素材重建</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">PCK 属于 ROM 派生素材，体积也超过常规附件习惯，因此不打进 release。
+        重建命令与导出预设的过滤器说明写在 <a href="https://github.com/whitsats/chobits-gba-port/blob/master/port/README.md">port/README</a>。
+        桌面端可直接用 Godot 打开 <code>port/project.godot</code> 运行。</p>
+    </div>
+  </section>
+
+  <section class="section wrap">
+    <div class="kicker">
+      <span class="no">06</span>
+      <h2>版本记录</h2>
+    </div>
+    <dl class="log">
+      <dt>2026-12-07</dt>
+      <dd><b>v1.0.0</b> —— 十个结局全部可达（10/10）、阈值改为严格大于、补齐早操与育成成长、<code>flag_18</code> 定位到
+        <code>vm_Event017</code>；APK 118.1 MB，真机十路线与 PC 一致。</dd>
+      <dt>2026-12-05</dt>
+      <dd>21 个无头套件与 2 个端到端探针全绿，打包与数据校验通过。</dd>
+      <dt>2026-12-01</dt>
+      <dd>日程、结局画廊、小游戏与鉴赏补齐，竖屏触控外壳成型。</dd>
+    </dl>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <div>
+    <p>《ちょびっツ ～アタシだけのヒト～》GBA 移植工程。原版文本、图像、语音与音乐版权归原著作权人所有。</p>
+    <p class="fine">本页与仓库不提供日版 ROM、ROM 直采素材、译稿全文与编译好的资源包。</p>
+  </div>
+  <nav aria-label="相关链接">
+    <a href="https://github.com/whitsats/chobits-gba-port">GitHub</a>
+    <a href="https://whitsats.github.io/chobits-gba-zh/">GBA 汉化</a>
+    <a href="https://whitsats.github.io/chobits-ps2-port/">PS2 移植</a>
+    <a href="https://github.com/whitsats/chobits-gba-port/releases/latest">Releases</a>
+  </nav>
+</footer>
+</body>
+</html>
